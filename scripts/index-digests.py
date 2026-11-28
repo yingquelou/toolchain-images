@@ -42,14 +42,11 @@ def main(argv):
         print("输入不是 JSON：%s" % exc, file=sys.stderr)
         return 2
 
-    # 单平台 manifest 没有 manifests 字段：当作只有一个条目
+    # 我们的发布路径推的永远是索引（buildx 多平台 + attestation）。拿到单 manifest
+    # 说明输入不是索引，不能猜——直接把原因说清楚，避免拼出错误的 digest。
     if "manifests" not in data:
-        ref = data.get("config", {}).get("digest") or data.get("digest", "")
-        if args.list_platforms:
-            print(platform_of(data))
-        elif ref:
-            print("%s@%s" % (args.repo, ref))
-        return 0
+        print("输入不是多架构索引（没有 manifests 字段），无法列举平台", file=sys.stderr)
+        return 2
 
     excluded = {item for item in args.exclude_platforms.split(",") if item}
     for item in data.get("manifests") or []:
