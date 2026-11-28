@@ -1,8 +1,0 @@
-FROM ghcr.io/yingquelou/alpine:latest
-RUN apk update
-RUN apk add doas
-RUN cat > /etc/doas.d/doas.conf <<'EOF'
-permit persist :wheel
-EOF
-RUN apk add nodejs pnpm
-ENTRYPOINT sh

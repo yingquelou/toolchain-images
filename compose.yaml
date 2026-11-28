@@ -1,41 +1,45 @@
-# Comments are provided throughout this file to help you get started.
-# If you need more help, visit the Docker Compose reference guide at
-# https://docs.docker.com/go/compose-spec-reference/
-
-# Here the instructions define your application as a service called "app".
-# This service is built from the Dockerfile in the current directory.
-# You can add other services your application may depend on here, such as a
-# database or a cache. For examples, see the Awesome Compose repository:
-# https://github.com/docker/awesome-compose
+# 本地开发用。CI 走的是同一个 Dockerfile（scripts/publish-derived.sh），
+# 所以这里的服务只是「少写几个 --build-arg」的便利入口。
+#
+# 换底座（默认取上游 alpine 的最新版）：
+#   BASE_IMAGE=ghcr.io/yingquelou/alpine:3.24.4 docker compose build gcc
+#
+# 四元组（发行版-套件-架构-变体）的正式构建请用：
+#   python3 scripts/derived-plan.py --manifest base-images.json --distro alpine \
+#       --suite 3.24 --arch x86_64 --variant gcc
 services:
   gcc:
     build:
       context: .
-      dockerfile: Dockerfile.alpine-clang
-      target: gcc
-    image: ghcr.io/yingquelou/gcc:alpine
+      dockerfile: docker/gcc/apk.Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-ghcr.io/yingquelou/alpine:latest}
+        BASE_REF: ${BASE_IMAGE:-ghcr.io/yingquelou/alpine:latest}
+    image: ghcr.io/yingquelou/gcc:${TAG:-alpine}
     container_name: gcc-alpine
-    platform: linux/x86_64
     labels:
       - org.opencontainers.image.source=https://github.com/yingquelou/compiler-images
-      
+
   clang:
     build:
       context: .
-      dockerfile: Dockerfile.alpine-clang
-      target: clang
-      
-    image: ghcr.io/yingquelou/clang:alpine
+      dockerfile: docker/clang/apk.Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-ghcr.io/yingquelou/alpine:latest}
+        BASE_REF: ${BASE_IMAGE:-ghcr.io/yingquelou/alpine:latest}
+    image: ghcr.io/yingquelou/clang:${TAG:-alpine}
     container_name: clang-alpine
-    platform: linux/x86_64
     labels:
       - org.opencontainers.image.source=https://github.com/yingquelou/compiler-images
-  nodejs:
+
+  node:
     build:
       context: .
-      dockerfile: Dockerfile.alpine-nodejs
-    image: ghcr.io/yingquelou/node:alpine
+      dockerfile: docker/node/apk.Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-ghcr.io/yingquelou/alpine:latest}
+        BASE_REF: ${BASE_IMAGE:-ghcr.io/yingquelou/alpine:latest}
+    image: ghcr.io/yingquelou/node:${TAG:-alpine}
     container_name: node-alpine
-    platform: linux/x86_64
     labels:
       - org.opencontainers.image.source=https://github.com/yingquelou/compiler-images

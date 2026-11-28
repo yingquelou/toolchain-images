@@ -1,0 +1,190 @@
+name: derived
+
+# 派生镜像（gcc / clang / nodejs）：在 docker-images 的基础镜像之上装工具链。
+#
+# 控制粒度与上游一致，是四元组 distro-suite-arch-variant（variant = 派生变体）：
+# 从后往前每缺一维范围就放大一层，全留空等于全量（计划超过 20 个任务需要勾 confirm）。
+# 基础镜像的发行版/套件/架构/平台串全部来自 docker-images 的 base-images.json，
+# 本仓库不维护第二份清单。
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: '派生变体：gcc / clang / nodejs（留空=全部，取值见 scripts/derivedplan/specs/）'
+        type: string
+        default: ''
+      distro:
+        description: '基础发行版：alpine / debian / ubuntu / deepin（留空=清单里全部）'
+        type: string
+        default: ''
+      suite:
+        description: '套件/版本或清单别名（3.24 / latest），留空=全部'
+        type: string
+        default: ''
+      arch:
+        description: '架构（x86_64 / amd64 / arm64 …），留空=该套件全部'
+        type: string
+        default: ''
+      manifest_url:
+        description: '直接给 base-images.json 的 URL（留空则按下面两项取）'
+        type: string
+        default: ''
+      manifest_run:
+        description: 'docker-images 的运行 ID（留空=最近一次成功的 images 工作流）'
+        type: string
+        default: ''
+      publish:
+        description: '推送到 GHCR（关闭时只构建验证 Dockerfile）'
+        type: boolean
+        default: true
+      confirm:
+        description: '计划超过护栏（20 个任务）时确认'
+        type: boolean
+        default: false
+
+env:
+  UPSTREAM_REPO: yingquelou/docker-images
+  IMAGE_OWNER: yingquelou
+  MAX_JOBS: '20'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # 基础镜像清单的三个来源，优先级：显式 URL → 上游 artifact → 现场用上游脚本生成。
+      # GITHUB_TOKEN 只有本仓库权限，跨仓库下载 artifact 要 MANIFEST_TOKEN（PAT）；
+      # 没有 PAT 时自动退回“clone 上游 + 跑它的 build-plan”，得到的同样是真清单，
+      # 只是慢一点（要按套件解析官方架构）。
+      - name: Fetch base image manifest
+        env:
+          GH_TOKEN: ${{ secrets.MANIFEST_TOKEN || secrets.GITHUB_TOKEN }}
+          MANIFEST_URL: ${{ inputs.manifest_url }}
+          MANIFEST_RUN: ${{ inputs.manifest_run }}
+          DISTRO: ${{ inputs.distro }}
+          SUITE: ${{ inputs.suite }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/base-images.json"
+          if [ -n "$MANIFEST_URL" ]; then
+            echo "从 URL 取清单：$MANIFEST_URL"
+            curl -fsSL "$MANIFEST_URL" -o "$out"
+            exit 0
+          fi
+
+          run_id="$MANIFEST_RUN"
+          if [ -z "$run_id" ]; then
+            run_id=$(gh run list --repo "$UPSTREAM_REPO" --workflow images.yml \
+              --status success --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+          fi
+          if [ -n "$run_id" ] && [ "$run_id" != "null" ]; then
+            echo "下载上游运行 $run_id 的 base-images 产物"
+            if gh run download "$run_id" --repo "$UPSTREAM_REPO" \
+                 -n base-images -D "$RUNNER_TEMP/base-manifest"; then
+              cp "$RUNNER_TEMP"/base-manifest/*.json "$out"
+              exit 0
+            fi
+          fi
+
+          echo "::warning::取上游 artifact 失败（跨仓库需要 MANIFEST_TOKEN），改为现场生成清单"
+          git clone --depth 1 "https://github.com/$UPSTREAM_REPO.git" "$RUNNER_TEMP/docker-images"
+          args=(--manifest "$out")
+          if [ -n "$DISTRO" ]; then args+=(--distro "$DISTRO"); fi
+          if [ -n "$SUITE" ];  then args+=(--suite "$SUITE"); fi
+          ( cd "$RUNNER_TEMP/docker-images" && python3 scripts/build-plan.py "${args[@]}" )
+          test -s "$out"
+
+      - name: Resolve build matrix
+        id: plan
+        env:
+          VARIANT: ${{ inputs.variant }}
+          DISTRO: ${{ inputs.distro }}
+          SUITE: ${{ inputs.suite }}
+          ARCH: ${{ inputs.arch }}
+          CONFIRM: ${{ inputs.confirm }}
+          MANIFEST: ${{ runner.temp }}/base-images.json
+        run: |
+          set -euo pipefail
+          args=(--manifest "$MANIFEST")
+          if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
+          if [ -n "$DISTRO" ];  then args+=(--distro "$DISTRO"); fi
+          if [ -n "$SUITE" ];   then args+=(--suite "$SUITE"); fi
+          if [ -n "$ARCH" ];    then args+=(--arch "$ARCH"); fi
+          if [ "$CONFIRM" = "true" ]; then args+=(--confirm); fi
+          python3 scripts/derived-plan.py "${args[@]}" --github-output | tee plan.txt
+          {
+            echo "### 已注册的派生变体"
+            echo '```'
+            python3 scripts/derived-plan.py --list-tools
+            echo '```'
+            echo "### 派生构建计划"
+            echo '```'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.count != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      # 一个 job = 一个（变体 × 基础套件），套件内各架构在同一次 buildx 里完成
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.name }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 非 amd64 平台靠 qemu-user 跑 RUN 里的 apk/apt
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: all
+
+      - name: Set up buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: ${{ inputs.publish }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_IMAGE: ${{ matrix.base_image }}
+          PLATFORMS: ${{ matrix.platforms }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          TAGS: ${{ matrix.tags }}
+          STAGING: ${{ matrix.staging }}
+          REUSE: ${{ matrix.reuse }}
+          PUBLISH: ${{ inputs.publish }}
+          LOG_DIR: ${{ github.workspace }}/logs
+        run: |
+          set -euo pipefail
+          mkdir -p "$LOG_DIR"
+          args=(--dockerfile "$DOCKERFILE" --base-image "$BASE_IMAGE" --platforms "$PLATFORMS")
+          for tag in $TAGS; do args+=(--tag "$tag"); done
+          if [ "$REUSE" = "true" ]; then args+=(--reuse --staging "$STAGING"); fi
+          if [ "$PUBLISH" != "true" ]; then args+=(--no-push); fi
+          scripts/publish-derived.sh "${args[@]}" 2>&1 \
+            | tee "logs/${{ matrix.variant }}-${{ matrix.distro }}-${{ matrix.suite }}.log"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.variant }}-${{ matrix.distro }}-${{ matrix.suite }}
+          path: logs/**
+          if-no-files-found: ignore
+          retention-days: 7
