@@ -102,6 +102,6 @@ deb 系发行版时，已声明 `deb` 的变体自动出现在矩阵里，这里
 | `scripts/derived-plan.py` | 四元组解析的 CLI：构建计划 / Actions 矩阵 |
 | `scripts/derivedplan/` | 解析层：`engine.py` 通用逻辑、`manifest.py` 读上游清单、`specs/` 一变体一文件 |
 | `scripts/publish-derived.sh` | 构建 + 推送 + 增量合并（CI 与本地同一入口） |
-| `scripts/index-digests.py` | 从索引 JSON 取 manifest 引用（合并时用） |
+| `scripts/index-digests.py` | 从镜像引用取各平台的 manifest 引用（合并索引时用，兼容单 manifest） |
 | `docker/<variant>/<family>.Dockerfile` | 按包管理器族分文件（安装命令不同，没法共享） |
 | `compose.yaml` | 本地开发的便利入口，底座用 `BASE_IMAGE` 覆盖 |

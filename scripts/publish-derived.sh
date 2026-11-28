@@ -83,6 +83,10 @@ build() {
         --platform "$PLATFORM_CSV"
         --build-arg "BASE_IMAGE=$BASE_IMAGE"
         --build-arg "BASE_REF=$BASE_IMAGE"
+        # buildx 默认附 provenance/SBOM，会在索引里多出 unknown/unknown 条目
+        # （GHCR 的 OS/Arch 页会把它当成第二个“平台”显示）。这里一律不要。
+        --provenance=false
+        --sbom=false
         -f "$DOCKERFILE")
     if [ "$PUSH" = "1" ]; then
         args+=(--push -t "$target")
@@ -114,10 +118,12 @@ if [ "$REUSE" = "1" ]; then
     build "$STAGING"
 
     helper="$SCRIPT_DIR/index-digests.py"
+    # 关掉 provenance 后，单平台构建推上去的是单个 manifest 而不是索引；
+    # helper 的 --ref 模式对两种形态都能列出引用，不用在这里分支。
     new_refs=""
     if [ "$DRY" = "0" ]; then
-        new_refs=$(docker buildx imagetools inspect --raw "$STAGING" \
-            | python3 "$helper" --repo "${STAGING%:*}")
+        new_refs=$(python3 "$helper" --ref "$STAGING") \
+            || die "无法从 $STAGING 读出平台引用（构建没推上去？）"
         [ -n "$new_refs" ] || die "无法从 $STAGING 读出任何平台（构建没推上去？）"
     fi
 
@@ -125,10 +131,10 @@ if [ "$REUSE" = "1" ]; then
     # 两条分支都要有回显：否则首次发布时只说“增量模式”，看不出到底合并了什么
     kept=""
     if [ "$DRY" = "0" ]; then
-        old=$(docker buildx imagetools inspect --raw "$PRIMARY" 2>/dev/null || true)
-        if [ -n "$old" ]; then
-            kept=$(printf '%s' "$old" | python3 "$helper" \
-                --repo "${PRIMARY%:*}" --exclude-platforms "$PLATFORM_CSV")
+        if docker buildx imagetools inspect --raw "$PRIMARY" >/dev/null 2>&1; then
+            kept=$(python3 "$helper" --ref "$PRIMARY" \
+                --exclude-platforms "$PLATFORM_CSV") \
+                || die "读取已发布索引 $PRIMARY 失败"
             if [ -n "$kept" ]; then
                 log "保留已发布的平台：$(printf '%s\n' "$kept" | wc -l) 个"
             else
@@ -155,6 +161,8 @@ else
         --platform "$PLATFORM_CSV"
         --build-arg "BASE_IMAGE=$BASE_IMAGE"
         --build-arg "BASE_REF=$BASE_IMAGE"
+        --provenance=false
+        --sbom=false
         -f "$DOCKERFILE"
         --push)
     for tag in "${TAGS[@]}"; do
@@ -166,6 +174,26 @@ fi
 if [ "$DRY" = "0" ]; then
     log "结果："
     docker buildx imagetools inspect "$PRIMARY" | sed -n '1,12p' | sed 's/^/  /'
+
+    # 索引里出现 platform 为空的条目（典型是 buildx 的 attestation）会让 GHCR 的
+    # OS/Arch 页多出一个 unknown/unknown。构建已关 provenance，这里再兜一次底。
+    unknown=$(docker buildx imagetools inspect --raw "$PRIMARY" 2>/dev/null \
+        | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    print(0)
+    raise SystemExit
+n = 0
+for item in data.get("manifests") or []:
+    if (item.get("platform") or {}).get("architecture") in (None, "", "unknown"):
+        n += 1
+print(n)
+' 2>/dev/null || echo "")
+    if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
+        log "WARN: $PRIMARY 索引里有 $unknown 个没有平台的条目（attestation？），GHCR 会显示 unknown/unknown"
+    fi
 fi
 
 log "完成 $PRIMARY"

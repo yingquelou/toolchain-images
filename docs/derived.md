@@ -60,6 +60,17 @@ Tool(name="gcc", dockerfiles={"apk": "docker/gcc/apk.Dockerfile",
 留一个固定名字比每次产生 `<tag>-<arch>` 干净得多。上游 `oci-rootfs-layout.py --merge`
 解决的是同一个问题（那边直接合成 OCI layout 再 `skopeo copy --all`，不产生中间标签）。
 
+两处构建都带 `--provenance=false --sbom=false`。buildx 默认会往索引里塞一条
+`platform: unknown/unknown` 的 attestation 清单，GHCR 的 OS/Arch 页会把它当成第二个
+“平台”显示，`docker buildx imagetools inspect` 也会多一行；本仓库的镜像不需要这些
+证明（底座与来源都由清单和标签表达），所以一律关掉。合并时 `index-digests.py` 也会
+跳过 `unknown` 条目，即使上游索引里残留了 attestation 也不会被继承。
+
+副作用要记住：关掉 provenance 之后，**单平台构建推上去的是单个 manifest 而不是索引**
+（以前那条 attestation 顺带把结果撑成了索引）。所以 `index-digests.py` 走 `--ref`
+读引用，索引按 platform 逐条列、单 manifest 平台从镜像配置读，两种形态都不会解析错；
+写死在“一定是索引”上会直接挂掉单架构发布。
+
 首次发布时上游索引不存在（404）按“没有要保留的平台”处理，不是错误。
 
 ## 5. 与旧形态的差异
