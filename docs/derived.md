@@ -74,3 +74,17 @@ Tool(name="gcc", dockerfiles={"apk": "docker/gcc/apk.Dockerfile",
 
 `node` 的镜像名沿用已发布的 `ghcr.io/yingquelou/node`，只把标签语义从固定的 `alpine`
 换成套件号；`node:alpine` 仍然可用（别名），但它现在表示“alpine 的最新套件”。
+
+## 6. 发布被 GHCR 拒了怎么办
+
+`buildx --push` 报下面两种错，原因是**包**的授权，不是工作流写错了：
+
+| 报错 | 原因 | 处理 |
+| --- | --- | --- |
+| `denied: installation not allowed to Write organization package` | 工作流令牌没有 `packages: write` | 工作流已声明该权限；若仍出现，检查仓库 Settings → Actions → Workflow permissions 是否被组织策略限制 |
+| `denied: permission_denied: write_package` | 令牌有 `packages: write`，但**这个包**没给本仓库的 Actions 写权限（包是早先用个人令牌 `docker push` 建出来的，不会自动授权给工作流） | 二选一：① 包的 Settings → Manage Actions access 里把 `compiler-images` 加为 Write；② 配仓库 secret `GHCR_TOKEN`（PAT，至少 `write:packages`），工作流会优先用它 |
+
+第二种是“旧包 + 新 CI”的典型坑：`gcc` / `clang` / `node` 三个包是手工推的，所以第一次
+在 Actions 里发布会被拒一次。换一个全新的包名（例如 `gcc2`）不会有这个问题，因为由工作流
+创建的包会自动把该仓库加进访问列表。
+

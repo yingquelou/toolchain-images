@@ -168,7 +168,11 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          # 默认用工作流令牌（需要上面的 packages: write）。若该包是早先用个人令牌
+          # 推上去的、没有给本仓库 Actions 写权限，GHCR 会回 permission_denied:
+          # write_package —— 此时配一个 GHCR_TOKEN（PAT，至少 write:packages）即可，
+          # 或者在包的 Settings → Manage Actions access 里给本仓库加 Write。
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Build and publish
         env:
