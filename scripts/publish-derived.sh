@@ -122,13 +122,18 @@ if [ "$REUSE" = "1" ]; then
     fi
 
     # 已发布索引里本次没重建的平台要保留；404 说明是首次发布，不是错误
+    # 两条分支都要有回显：否则首次发布时只说“增量模式”，看不出到底合并了什么
     kept=""
     if [ "$DRY" = "0" ]; then
         old=$(docker buildx imagetools inspect --raw "$PRIMARY" 2>/dev/null || true)
         if [ -n "$old" ]; then
             kept=$(printf '%s' "$old" | python3 "$helper" \
                 --repo "${PRIMARY%:*}" --exclude-platforms "$PLATFORM_CSV")
-            [ -n "$kept" ] && log "保留已发布的平台：$(printf '%s\n' "$kept" | wc -l) 个"
+            if [ -n "$kept" ]; then
+                log "保留已发布的平台：$(printf '%s\n' "$kept" | wc -l) 个"
+            else
+                log "已发布索引里没有要保留的其他平台（首次发布，或本次覆盖了全部平台）"
+            fi
         else
             log "WARN: $PRIMARY 还不存在，按首次发布处理"
         fi
