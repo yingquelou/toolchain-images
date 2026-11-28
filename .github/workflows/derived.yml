@@ -47,6 +47,17 @@ env:
   IMAGE_OWNER: yingquelou
   MAX_JOBS: '20'
 
+# 发布是写注册表的操作：GITHUB_TOKEN 默认只有读权限，缺 packages: write 会被
+# GHCR 拒成「installation not allowed to Write organization package」
+permissions:
+  contents: read
+  packages: write
+
+# 同一分支只允许一个发布流程并发，避免两个运行同时改同一个标签
+concurrency:
+  group: derived-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   plan:
     runs-on: ubuntu-latest
