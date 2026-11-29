@@ -109,5 +109,6 @@ Tool(name="gcc", dockerfiles={"apk": "docker/gcc/apk.Dockerfile",
 其余删除（只带内部标签 `staging-` 的也算其余）。
 
 本仓库的 `gc.yml` 用 `actions/checkout` 的 `sparse-checkout: scripts` 取上游脚本，
-包名来自 `derived-plan.py --list-packages`，所以新增变体自动纳入回收。每周一自动演练，
-要真删在 Actions 里勾 `apply`。
+包名来自 `derived-plan.py --list-packages`，所以新增变体自动纳入回收。每周一自动盘点，
+发现孤儿会在 Actions 上打 warning；真删在工作流里勾 `apply`（需要 `GHCR_TOKEN`——工作流
+令牌没有 `delete:packages`，删用户级包的版本会 404），或本地跑同一条命令。

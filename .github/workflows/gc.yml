@@ -61,7 +61,9 @@ jobs:
 
       - name: Sweep
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 删版本要 delete:packages，工作流令牌没有这个权限（会 404）。
+          # 配了 GHCR_TOKEN(PAT) 就真删；没配也能跑，只是 apply 会明确报错。
+          GH_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           IMAGE_OWNER: ${{ github.repository_owner }}
           PACKAGES: ${{ steps.scope.outputs.packages }}
           APPLY: ${{ inputs.apply }}
@@ -71,8 +73,18 @@ jobs:
           args=(--owner "$IMAGE_OWNER" --min-age-hours "$MIN_AGE_HOURS")
           for pkg in $PACKAGES; do args+=(--package "$pkg"); done
           if [ "$APPLY" = "true" ]; then args+=(--apply); fi
+          report="$RUNNER_TEMP/gc.txt"
           {
             echo '```'
-            python3 upstream/scripts/registry-gc.py "${args[@]}"
+            python3 upstream/scripts/registry-gc.py "${args[@]}" | tee "$report"
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY" | sed -n '1,200p'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$report"
+          # 定时任务只盘点：真删要 apply，且需要 delete:packages（PAT），
+          # 工作流令牌删不了用户级包的版本。有孤儿就提示一句，别静悄悄攒着。
+          if [ "$APPLY" != "true" ]; then
+            pending=$(grep -oE '待删 [0-9]+' "$report" | awk '{s+=$2} END{print s+0}')
+            if [ "${pending:-0}" -gt 0 ]; then
+              echo "::warning::待删 $pending 个版本（未删除）。本地跑：python3 scripts/registry-gc.py --apply，或在 Actions 里勾 apply（需 GHCR_TOKEN）"
+            fi
+          fi
