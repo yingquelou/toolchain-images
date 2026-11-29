@@ -8,7 +8,7 @@ FROM ${BASE_IMAGE}
 
 ARG BASE_REF=""
 LABEL org.opencontainers.image.base.name="${BASE_REF}"
-LABEL org.opencontainers.image.source="https://github.com/yingquelou/compiler-images"
+LABEL org.opencontainers.image.source="https://github.com/yingquelou/toolchain-images"
 LABEL org.opencontainers.image.title="clang" \
       org.opencontainers.image.description="clang + clang-tools + cmake + ninja (deb)"
 

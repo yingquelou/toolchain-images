@@ -18,7 +18,7 @@ services:
     image: ghcr.io/yingquelou/gcc:${TAG:-alpine}
     container_name: gcc-alpine
     labels:
-      - org.opencontainers.image.source=https://github.com/yingquelou/compiler-images
+      - org.opencontainers.image.source=https://github.com/yingquelou/toolchain-images
 
   clang:
     build:
@@ -30,7 +30,7 @@ services:
     image: ghcr.io/yingquelou/clang:${TAG:-alpine}
     container_name: clang-alpine
     labels:
-      - org.opencontainers.image.source=https://github.com/yingquelou/compiler-images
+      - org.opencontainers.image.source=https://github.com/yingquelou/toolchain-images
 
   node:
     build:
@@ -42,4 +42,4 @@ services:
     image: ghcr.io/yingquelou/node:${TAG:-alpine}
     container_name: node-alpine
     labels:
-      - org.opencontainers.image.source=https://github.com/yingquelou/compiler-images
+      - org.opencontainers.image.source=https://github.com/yingquelou/toolchain-images

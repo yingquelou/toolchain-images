@@ -1,4 +1,4 @@
-"""读上游 docker-images 的 `base-images.json`。
+"""读上游 base-images 的 `base-images.json`。
 
 清单是本仓库唯一的基础镜像来源：发行版、套件、架构、平台串都以它为准。这里只做两件事
 ——校验结构、把目标整理成 `BaseTarget`，不做任何筛选（筛选在 engine 里）。
@@ -23,7 +23,7 @@ def load(path):
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     except OSError as exc:
-        die("读不到基础镜像清单 %s：%s\n先用 docker-images 生成：\n"
+        die("读不到基础镜像清单 %s：%s\n先用 base-images 生成：\n"
             "  python3 scripts/build-plan.py --manifest base-images.json\n"
             "或从 Actions 下载 artifact（名字 base-images）" % (path, exc))
     except ValueError as exc:

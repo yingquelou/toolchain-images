@@ -1,6 +1,6 @@
 """派生构建计划的 CLI。
 
-四元组与上游 docker-images 同构，只是 `variant` 这一维是派生变体（gcc/clang/nodejs）：
+四元组与上游 base-images 同构，只是 `variant` 这一维是派生变体（gcc/clang/nodejs）：
 
     python3 scripts/derived-plan.py --manifest base-images.json \\
         --distro alpine --suite 3.24 --arch x86_64 --variant gcc
@@ -23,11 +23,11 @@ from derivedplan.api import (  # noqa: E402
 def main(argv):
     tools = engine.load_tools()
     parser = argparse.ArgumentParser(
-        description="在 docker-images 的基础镜像之上解析派生构建范围",
+        description="在 base-images 的基础镜像之上解析派生构建范围",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--manifest", default="",
-                        help="上游 docker-images 的 base-images.json（必需，除 --list-tools/--doctor）")
+                        help="上游 base-images 的 base-images.json（必需，除 --list-tools/--doctor）")
     parser.add_argument("--distro", default="", help="基础发行版，留空=清单里全部")
     parser.add_argument("--suite", default="", help="套件/版本或清单别名（3.24 / latest），留空=全部")
     parser.add_argument("--arch", default="",

@@ -1,6 +1,6 @@
 """派生镜像（下游）的公共类型与工具。
 
-本仓库只做一件事：在 docker-images 发布的基础镜像之上装工具链，再按四元组发布。
+本仓库只做一件事：在 base-images 发布的基础镜像之上装工具链，再按四元组发布。
 四元组和上游完全同构（`<distro>-<suite>-<arch>-<variant>`），区别只在 `variant`
 这一维：上游是基础镜像形态（rootfs/minirootfs/wsl），这里是派生变体（gcc/clang/nodejs）。
 

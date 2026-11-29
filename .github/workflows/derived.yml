@@ -1,10 +1,10 @@
 name: derived
 
-# 派生镜像（gcc / clang / nodejs）：在 docker-images 的基础镜像之上装工具链。
+# 派生镜像（gcc / clang / nodejs）：在 base-images 的基础镜像之上装工具链。
 #
 # 控制粒度与上游一致，是四元组 distro-suite-arch-variant（variant = 派生变体）：
 # 从后往前每缺一维范围就放大一层，全留空等于全量（计划超过 20 个任务需要勾 confirm）。
-# 基础镜像的发行版/套件/架构/平台串全部来自 docker-images 的 base-images.json，
+# 基础镜像的发行版/套件/架构/平台串全部来自 base-images 的 base-images.json，
 # 本仓库不维护第二份清单。
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ on:
         type: string
         default: ''
       manifest_run:
-        description: 'docker-images 的运行 ID（留空=最近一次成功的 images 工作流）'
+        description: 'base-images 的运行 ID（留空=最近一次成功的 images 工作流）'
         type: string
         default: ''
       publish:
@@ -43,7 +43,7 @@ on:
         default: false
 
 env:
-  UPSTREAM_REPO: yingquelou/docker-images
+  UPSTREAM_REPO: yingquelou/base-images
   IMAGE_OWNER: yingquelou
   MAX_JOBS: '20'
 
@@ -102,11 +102,11 @@ jobs:
           fi
 
           echo "::warning::取上游 artifact 失败（跨仓库需要 MANIFEST_TOKEN），改为现场生成清单"
-          git clone --depth 1 "https://github.com/$UPSTREAM_REPO.git" "$RUNNER_TEMP/docker-images"
+          git clone --depth 1 "https://github.com/$UPSTREAM_REPO.git" "$RUNNER_TEMP/base-images"
           args=(--manifest "$out")
           if [ -n "$DISTRO" ]; then args+=(--distro "$DISTRO"); fi
           if [ -n "$SUITE" ];  then args+=(--suite "$SUITE"); fi
-          ( cd "$RUNNER_TEMP/docker-images" && python3 scripts/build-plan.py "${args[@]}" )
+          ( cd "$RUNNER_TEMP/base-images" && python3 scripts/build-plan.py "${args[@]}" )
           test -s "$out"
 
       - name: Resolve build matrix

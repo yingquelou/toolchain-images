@@ -3,7 +3,7 @@
 输入：上游清单（基础镜像真相）+ `specs/` 下的工具链声明。
 输出：人类可读的构建计划、Actions 矩阵。
 
-同构于 docker-images：四个维度都允许留空放大范围，`--max-jobs` 是护栏，
+同构于 base-images：四个维度都允许留空放大范围，`--max-jobs` 是护栏，
 未知取值直接报错并列出可选值，不做“猜一个”的降级。
 """
 
@@ -213,10 +213,10 @@ def list_tools(tools):
 
 def load_bases(args):
     if not args.manifest:
-        die("需要 --manifest <base-images.json>（上游 docker-images 的清单）。\n"
-            "本地生成：cd ../docker-images && python3 scripts/build-plan.py "
+        die("需要 --manifest <base-images.json>（上游 base-images 的清单）。\n"
+            "本地生成：cd ../base-images && python3 scripts/build-plan.py "
             "--manifest base-images.json\n"
-            "Actions：下载 docker-images 运行产物 base-images（工作流默认自动下载）")
+            "Actions：下载 base-images 运行产物 base-images（工作流默认自动下载）")
     head, bases = manifest.load(args.manifest)
     return head, bases
 

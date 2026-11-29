@@ -1,6 +1,6 @@
 # 工具链镜像
 
-在 [docker-images](https://github.com/yingquelou/docker-images) 发布的发行版基础镜像之上装好
+在 [base-images](https://github.com/yingquelou/base-images) 发布的发行版基础镜像之上装好
 工具链的**派生镜像**，发布在 `ghcr.io/yingquelou/<工具名>`，一个工具一个包；当前覆盖
 `gcc`、`clang`、`node`。
 
@@ -46,6 +46,6 @@ docker run --rm -it --platform linux/arm64 ghcr.io/yingquelou/clang:bookworm cla
 构建范围同样由四元组 `<distro>-<suite>-<arch>-<variant>` 控制，`variant` 在这里是
 `gcc` / `clang` / `node`；底座与平台串一律从上游清单 `base-images.json` 解析，本仓库不维护
 第二份发行版清单。开发流程、Actions、加新变体见
-[docs/development.md](https://github.com/yingquelou/compiler-images/blob/master/docs/development.md)；
+[docs/development.md](https://github.com/yingquelou/toolchain-images/blob/master/docs/development.md)；
 增量发布与索引合并的取舍见
-[docs/derived.md](https://github.com/yingquelou/compiler-images/blob/master/docs/derived.md)。
+[docs/derived.md](https://github.com/yingquelou/toolchain-images/blob/master/docs/derived.md)。

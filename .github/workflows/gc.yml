@@ -2,7 +2,7 @@ name: gc
 
 # 注册表回收：删掉「没有标签、也没被任何镜像引用」的版本，以及只带内部标签的版本。
 #
-# 回收逻辑只有一份，在 docker-images 的 scripts/registry-gc.py（本仓库是它的下游，
+# 回收逻辑只有一份，在 base-images 的 scripts/registry-gc.py（本仓库是它的下游，
 # 这里按上游的同一份实现跑，避免两套判定标准漂移）。
 
 on:
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # 上游是公开仓库，工作流令牌足够；sparse 只取脚本，秒级
-          repository: yingquelou/docker-images
+          repository: yingquelou/base-images
           path: upstream
           sparse-checkout: scripts
 

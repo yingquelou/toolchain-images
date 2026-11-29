@@ -13,14 +13,14 @@ alpine/3.24.4         ← 上游：alpine 3.24.4 minirootfs（多架构索引）
 
 ```bash
 # 1. 生成基础镜像清单（在上游仓库里跑，不需要构建）
-cd ../docker-images && python3 scripts/build-plan.py --distro alpine --manifest base-images.json
+cd ../base-images && python3 scripts/build-plan.py --distro alpine --manifest base-images.json
 
 # 2. 看当前有哪些派生变体
-cd ../compiler-images
-python3 scripts/derived-plan.py --manifest ../docker-images/base-images.json --list-tools
+cd ../toolchain-images
+python3 scripts/derived-plan.py --manifest ../base-images/base-images.json --list-tools
 
 # 3. 解析一个四元组
-python3 scripts/derived-plan.py --manifest ../docker-images/base-images.json \
+python3 scripts/derived-plan.py --manifest ../base-images/base-images.json \
     --distro alpine --suite 3.24 --arch x86_64 --variant gcc
 
 # 4. 构建（只验证不推送）
