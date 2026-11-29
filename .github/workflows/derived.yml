@@ -181,7 +181,6 @@ jobs:
           PLATFORMS: ${{ matrix.platforms }}
           DOCKERFILE: ${{ matrix.dockerfile }}
           TAGS: ${{ matrix.tags }}
-          STAGING: ${{ matrix.staging }}
           REUSE: ${{ matrix.reuse }}
           PUBLISH: ${{ inputs.publish }}
           LOG_DIR: ${{ github.workspace }}/logs
@@ -190,7 +189,7 @@ jobs:
           mkdir -p "$LOG_DIR"
           args=(--dockerfile "$DOCKERFILE" --base-image "$BASE_IMAGE" --platforms "$PLATFORMS")
           for tag in $TAGS; do args+=(--tag "$tag"); done
-          if [ "$REUSE" = "true" ]; then args+=(--reuse --staging "$STAGING"); fi
+          if [ "$REUSE" = "true" ]; then args+=(--reuse); fi
           if [ "$PUBLISH" != "true" ]; then args+=(--no-push); fi
           scripts/publish-derived.sh "${args[@]}" 2>&1 \
             | tee "logs/${{ matrix.variant }}-${{ matrix.distro }}-${{ matrix.suite }}.log"

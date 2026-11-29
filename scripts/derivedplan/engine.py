@@ -12,7 +12,7 @@ import os
 import sys
 
 from . import api, manifest
-from .api import DEFAULT_MAX_JOBS, die, image_ref, staging_tag, tokens, warn
+from .api import DEFAULT_MAX_JOBS, die, image_ref, tokens, warn
 
 
 # ---------------------------------------------------------------- 工具链
@@ -116,7 +116,6 @@ def build_jobs(tools, bases, arch_tokens, registry, owner):
                 arches=arches,
                 dockerfile=dockerfile,
                 tags=tags,
-                staging=image_ref(tool.name, staging_tag(base.suite), registry, owner),
             ))
     jobs.sort(key=lambda job: (job.tool.order, job.base.distro, job.base.suite))
     return jobs

@@ -46,19 +46,21 @@ Tool(name="gcc", dockerfiles={"apk": "docker/gcc/apk.Dockerfile",
 `<variant>:latest` 故意不做：同一个工具链可能横跨多个发行版，`latest` 到底指哪条线没有
 唯一答案。要“最新”请用 `<variant>:<distro>`。
 
-## 4. 只重建部分架构：staging 与合并
+## 4. 只重建部分架构：按 digest 合并
 
 `docker buildx build --platform` 一次可以推多架构索引，但重新构建子集时直接推会丢掉
 没重建的平台。所以：
 
 - **全量**（本次架构 = 上游 `arches`）：一次 buildx 构建直接推最终标签，别名一起打；
-- **增量**（只重建部分架构）：先推到 `<variant>:staging-<suite>`，读出它的平台引用，
-  再把已发布索引里**本次没重建**的平台引用一起 `imagetools create` 成最终索引。
+- **增量**（只重建部分架构）：把本次结果**按 digest**推上去（`push-by-digest=true`，
+  不占任何标签，digest 从 `--metadata-file` 里取），读出它的平台引用，再把已发布索引里
+  **本次没重建**的平台引用一起 `imagetools create` 成最终索引。
 
-`staging-<suite>` 是稳定名字，每次覆盖同一个，不会无限膨胀；代价是每个增量构建过的套件
-会多一个与 `<suite>` 内容相同的标签。这是有意的取舍：GHCR 不支持删除被索引引用的清单，
-留一个固定名字比每次产生 `<tag>-<arch>` 干净得多。上游 `oci-rootfs-layout.py --merge`
-解决的是同一个问题（那边直接合成 OCI layout 再 `skopeo copy --all`，不产生中间标签）。
+早先这里用的是稳定的 `staging-<suite>` 标签，问题是这个内部名字会永久留在包的版本列表里
+（GHCR 没有“只删标签”的接口，而它的清单又被最终索引引用着，删不掉）。改成按 digest 推
+之后，中间结果从头到尾不占标签：构建成功它就是最终索引里的一层，构建失败或平台被替换掉
+时，它变成无标签无引用的孤儿版本，由 [registry-gc.py](#7-注册表回收) 回收。
+上游 `oci-rootfs-layout.py --merge` 是同一个思路（直接合成 OCI layout 再 `skopeo copy --all`）。
 
 两处构建都带 `--provenance=false --sbom=false`。buildx 默认会往索引里塞一条
 `platform: unknown/unknown` 的 attestation 清单，GHCR 的 OS/Arch 页会把它当成第二个
@@ -99,3 +101,13 @@ Tool(name="gcc", dockerfiles={"apk": "docker/gcc/apk.Dockerfile",
 在 Actions 里发布会被拒一次。换一个全新的包名（例如 `gcc2`）不会有这个问题，因为由工作流
 创建的包会自动把该仓库加进访问列表。
 
+## 7. 注册表回收
+
+多架构镜像在 GHCR 里是「索引 + 若干子清单」，子清单没有标签；加上增量构建产生的中间
+结果，包版本列表会攒下一堆看不见的版本。回收逻辑只有一份，在上游
+`docker-images/scripts/registry-gc.py`：从真实标签出发沿索引递归展开，走得到的保留，
+其余删除（只带内部标签 `staging-` 的也算其余）。
+
+本仓库的 `gc.yml` 用 `actions/checkout` 的 `sparse-checkout: scripts` 取上游脚本，
+包名来自 `derived-plan.py --list-packages`，所以新增变体自动纳入回收。每周一自动演练，
+要真删在 Actions 里勾 `apply`。

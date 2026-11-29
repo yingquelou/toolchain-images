@@ -60,11 +60,10 @@ BASE_IMAGE=ghcr.io/yingquelou/alpine:3.24.4 docker compose build gcc
 ```
 ghcr.io/yingquelou/gcc:3.24.4       该套件的多架构索引（精确引用）
 ghcr.io/yingquelou/gcc:alpine       别名：alpine 的最新套件（来自上游 latest 标记）
-ghcr.io/yingquelou/gcc:staging-3.24.4  仅增量重建时的合并中间产物
 ```
 
-只重建部分架构时会先把结果推到 staging，再把已发布索引里其余平台并回来，标签不会丢平台。
-取舍与细节见 [docs/derived.md](docs/derived.md)。
+只重建部分架构时先把结果按 digest 推上去（不占标签），再把已发布索引里其余平台并回来，
+标签不会丢平台，包版本列表里也不会出现中间名字。取舍与细节见 [docs/derived.md](docs/derived.md)。
 
 ## Actions
 

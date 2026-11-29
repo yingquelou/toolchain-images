@@ -95,7 +95,9 @@ def main(argv):
     excluded = {item for item in args.exclude_platforms.split(",") if item}
 
     if args.ref:
-        repo = args.repo or args.ref.rsplit(":", 1)[0]
+        # 既支持 tag（ghcr.io/o/img:tag）也支持按 digest（ghcr.io/o/img@sha256:...）
+        head = args.ref.split("@", 1)[0]
+        repo = args.repo or head.rsplit(":", 1)[0]
         if "/" not in repo:
             print("--ref 需要带仓库名（例如 ghcr.io/owner/image:tag）", file=sys.stderr)
             return 2

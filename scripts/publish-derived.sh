@@ -9,15 +9,16 @@
 #       --tag ghcr.io/yingquelou/gcc:3.24.4 \
 #       --tag ghcr.io/yingquelou/gcc:alpine
 #
-# 只重建部分架构时加 --reuse：先把本次结果推到 staging 标签，再把已发布索引里
-# 其余平台的 manifest 一起并入最终标签（否则标签会丢掉没重建的平台）。
-# staging 是稳定名字（staging-<suite>），每次覆盖同一个，不会无限膨胀。
+# 只重建部分架构时加 --reuse：先把本次结果按 digest 推上去（不打任何标签），再把
+# 已发布索引里其余平台的 manifest 一起并入最终标签（否则标签会丢掉没重建的平台）。
+# 中间结果不占用标签，所以包版本列表里不会出现 staging-<suite> 这类内部名字；
+# 万一某个平台后来没被任何索引引用，注册表侧的 registry-gc.py 会把它回收掉。
 #
 # DRY_RUN=1（或 --dry-run）只打印将执行的命令。
 set -euo pipefail
 
 usage() {
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -29,7 +30,6 @@ fi
 DOCKERFILE=""
 BASE_IMAGE=""
 PLATFORMS=""
-STAGING=""
 REUSE=0
 PUSH=1
 TAGS=()
@@ -52,7 +52,7 @@ while [ $# -gt 0 ]; do
         --base-image)   BASE_IMAGE=$2; shift 2 ;;
         --platforms)    PLATFORMS=$2; shift 2 ;;
         --tag)          TAGS+=("$2"); shift 2 ;;
-        --staging)      STAGING=$2; shift 2 ;;
+        --staging)      die "--staging 已废弃：中间结果按 digest 推送，不再占用任何标签" ;;
         --context)      CONTEXT=$2; shift 2 ;;
         --reuse)        REUSE=1; shift ;;
         --no-reuse)     REUSE=0; shift ;;
@@ -77,24 +77,48 @@ PLATFORM_CSV=$(printf '%s' "$PLATFORMS" | tr ' ' ',')
 log "变体镜像 $PRIMARY（${#TAGS[@]} 个标签），平台 $PLATFORM_CSV"
 log "底座 $BASE_IMAGE，Dockerfile $DOCKERFILE，reuse=$REUSE，push=$PUSH"
 
-build() {
-    local target=$1
-    local args=(buildx build
-        --platform "$PLATFORM_CSV"
-        --build-arg "BASE_IMAGE=$BASE_IMAGE"
-        --build-arg "BASE_REF=$BASE_IMAGE"
-        # buildx 默认附 provenance/SBOM，会在索引里多出 unknown/unknown 条目
-        # （GHCR 的 OS/Arch 页会把它当成第二个“平台”显示）。这里一律不要。
-        --provenance=false
-        --sbom=false
-        -f "$DOCKERFILE")
-    if [ "$PUSH" = "1" ]; then
-        args+=(--push -t "$target")
-    else
-        # 只验证 Dockerfile 能否构建：不推注册表，也不落本地镜像
-        args+=(--output type=cacheonly)
+base_args() {
+    printf '%s\n' buildx build \
+        --platform "$PLATFORM_CSV" \
+        --build-arg "BASE_IMAGE=$BASE_IMAGE" \
+        --build-arg "BASE_REF=$BASE_IMAGE" \
+        --provenance=false \
+        --sbom=false \
+        -f "$DOCKERFILE"
+}
+
+# 只验证 Dockerfile 能否构建：不推注册表，也不落本地镜像
+build_cacheonly() {
+    # shellcheck disable=SC2046 - 参数按行拆开是有意的
+    run docker $(base_args) --output type=cacheonly "$CONTEXT"
+}
+
+# 按 digest 推本次构建：注册表里不会多出任何标签，digest 从 --metadata-file 取
+build_digest() {
+    local meta
+    meta=$(mktemp)
+    if [ "$DRY" = "1" ]; then
+        printf '  DRY: docker %s --output type=image,name=%s,push=true,push-by-digest=true\n' \
+            "$(base_args | tr '\n' ' ')" "$PRIMARY_REPO" >&2
+        echo "sha256:dry-run"
+        return 0
     fi
-    run docker "${args[@]}" "$CONTEXT"
+    log "docker $(base_args | tr '\n' ' ') --output type=image,name=$PRIMARY_REPO,push=true,push-by-digest=true"
+    # shellcheck disable=SC2046
+    docker $(base_args) \
+        --metadata-file "$meta" \
+        --output "type=image,name=$PRIMARY_REPO,push=true,push-by-digest=true" \
+        "$CONTEXT"
+    python3 - "$meta" <<'PY'
+import json
+import sys
+
+try:
+    payload = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    payload = {}
+print(payload.get("containerimage.digest", ""))
+PY
 }
 
 tag_extra() {
@@ -107,24 +131,25 @@ tag_extra() {
 
 if [ "$PUSH" = "0" ]; then
     log "只构建不发布（--no-push）：验证 Dockerfile 与底座是否可用"
-    build "$PRIMARY"
+    build_cacheonly
     log "完成（未推送）"
     exit 0
 fi
 
 if [ "$REUSE" = "1" ]; then
-    [ -n "$STAGING" ] || die "reuse 模式需要 --staging（合并用的中间标签）"
-    log "增量模式：先构建到 $STAGING，再与已发布索引合并"
-    build "$STAGING"
+    log "增量模式：按 digest 推本次构建，再与已发布索引合并"
+    digest=$(build_digest)
+    [ -n "$digest" ] || die "构建没有产出 digest（--metadata-file 里没有 containerimage.digest）"
+    log "本次构建 $PRIMARY_REPO@$digest"
 
     helper="$SCRIPT_DIR/index-digests.py"
     # 关掉 provenance 后，单平台构建推上去的是单个 manifest 而不是索引；
-    # helper 的 --ref 模式对两种形态都能列出引用，不用在这里分支。
+    # helper 的 --ref 模式对两种形态（含 repo@digest）都能列出引用。
     new_refs=""
     if [ "$DRY" = "0" ]; then
-        new_refs=$(python3 "$helper" --ref "$STAGING") \
-            || die "无法从 $STAGING 读出平台引用（构建没推上去？）"
-        [ -n "$new_refs" ] || die "无法从 $STAGING 读出任何平台（构建没推上去？）"
+        new_refs=$(python3 "$helper" --ref "$PRIMARY_REPO@$digest") \
+            || die "无法从 $PRIMARY_REPO@$digest 读出平台引用"
+        [ -n "$new_refs" ] || die "无法从 $PRIMARY_REPO@$digest 读出任何平台（构建没推上去？）"
     fi
 
     # 已发布索引里本次没重建的平台要保留；404 说明是首次发布，不是错误
@@ -147,7 +172,7 @@ if [ "$REUSE" = "1" ]; then
 
     merge_args=(buildx imagetools create -t "$PRIMARY")
     if [ "$DRY" = "1" ]; then
-        merge_args+=("<${STAGING} 的平台引用>" "<已发布索引保留的平台引用>")
+        merge_args+=("<$PRIMARY_REPO@$digest 的平台引用>" "<已发布索引保留的平台引用>")
     else
         # shellcheck disable=SC2206 - 引用列表按行拆开是有意的
         merge_args+=($kept $new_refs)

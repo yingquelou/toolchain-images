@@ -45,9 +45,15 @@ def main(argv):
                         default=int(env_max) if env_max.isdigit() else DEFAULT_MAX_JOBS,
                         help="大范围护栏：任务数超过该值需要 --confirm（默认 %d）" % DEFAULT_MAX_JOBS)
     parser.add_argument("--list-tools", action="store_true", help="列出派生变体后退出")
+    parser.add_argument("--list-packages", action="store_true",
+                        help="只打印包名（每个变体一行），给 registry-gc 之类用")
     parser.add_argument("--doctor", action="store_true", help="自检 Dockerfile 后退出")
     args = parser.parse_args(argv)
 
+    if args.list_packages:
+        for tool in tools:
+            print(tool.name)
+        return 0
     if args.list_tools:
         return engine.list_tools(tools)
     if args.doctor:

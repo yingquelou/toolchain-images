@@ -131,7 +131,6 @@ class Job:
     arches: Sequence[str]
     dockerfile: str
     tags: Sequence[str]
-    staging: str
 
     @property
     def platforms(self):
@@ -160,7 +159,6 @@ class Job:
             "platforms": " ".join(self.platforms),
             "dockerfile": self.dockerfile,
             "tags": " ".join(self.tags),
-            "staging": self.staging,
             "reuse": self.reuse,
         }
 
@@ -168,7 +166,3 @@ class Job:
 def image_ref(tool_name, tag, registry=DEFAULT_REGISTRY, owner=DEFAULT_OWNER):
     return "%s/%s/%s:%s" % (registry, owner, tool_name, tag)
 
-
-def staging_tag(suite):
-    """合并中间产物用的稳定标签名（每次覆盖同一个，不会无限膨胀）。"""
-    return "staging-%s" % suite
