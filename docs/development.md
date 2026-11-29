@@ -90,14 +90,16 @@ TOOL = Tool(
 `ARG BASE_IMAGE` + `FROM ${BASE_IMAGE}` 接底座（写死底座会让四元组失效）。上游新增一个
 deb 系发行版时，已声明 `deb` 的变体自动出现在矩阵里，这里不用改。
 
-发布成功后记得给仓库 topics 补一条工具名（如 `rust`）。topics 是整体覆盖语义，要先读回
-再合并：
+发布成功后不用手改 topics：工具名从 `scripts/derivedplan/specs/*.py` 自动派生，
+跑一次上游脚本对账即可（判定与写回只有一份实现，在本仓库是复用）：
 
 ```bash
-gh api repos/yingquelou/toolchain-images/topics --jq '{names: .names}' > names.json
-# 在 names 里加 "rust" 后：
-gh api -X PUT repos/yingquelou/toolchain-images/topics --input names.json
+python3 ../base-images/scripts/repo-topics.py --decl .github/topics.json
+python3 ../base-images/scripts/repo-topics.py --decl .github/topics.json --apply
 ```
+
+`.github/topics.json` 只声明固定项（`toolchain` / `compiler` / `llvm` 这类别名），
+新工具名不必写。别直接 `gh api -X PUT .../topics`：那是整体覆盖语义，漏抄就丢 topic。
 
 ## 目录
 

@@ -1,0 +1,18 @@
+{
+  "topics": [
+    "docker",
+    "oci",
+    "container-images",
+    "multi-arch",
+    "ghcr",
+    "toolchain",
+    "compiler",
+    "llvm",
+    "nodejs",
+    "alpine",
+    "debian"
+  ],
+  "derive": [
+    "scripts/derivedplan/specs/*.py"
+  ]
+}
