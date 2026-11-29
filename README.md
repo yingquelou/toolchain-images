@@ -1,7 +1,8 @@
-# 工具链镜像（gcc / clang / node）
+# 工具链镜像
 
 在 [docker-images](https://github.com/yingquelou/docker-images) 发布的发行版基础镜像之上装好
-工具链的**派生镜像**，发布在 `ghcr.io/yingquelou/{gcc,clang,node}`。
+工具链的**派生镜像**，发布在 `ghcr.io/yingquelou/<工具名>`，一个工具一个包；当前覆盖
+`gcc`、`clang`、`node`。
 
 底座、套件、架构全部跟随上游：`gcc:3.24.4` 就是「alpine 3.24.4 minirootfs + gcc」，
 平台与那个底座完全同构。
