@@ -93,14 +93,16 @@ build_cacheonly() {
     run docker $(base_args) --output type=cacheonly "$CONTEXT"
 }
 
-# 按 digest 推本次构建：注册表里不会多出任何标签，digest 从 --metadata-file 取
+# 按 digest 推本次构建：注册表里不会多出任何标签，digest 从 --metadata-file 取。
+# digest 写到 $1：不能靠函数 stdout——log 与 buildx 的输出会被 $( ) 一起吃掉。
 build_digest() {
+    local outfile=$1
     local meta
     meta=$(mktemp)
     if [ "$DRY" = "1" ]; then
         printf '  DRY: docker %s --output type=image,name=%s,push=true,push-by-digest=true\n' \
             "$(base_args | tr '\n' ' ')" "$PRIMARY_REPO" >&2
-        echo "sha256:dry-run"
+        echo "sha256:dry-run" > "$outfile"
         return 0
     fi
     log "docker $(base_args | tr '\n' ' ') --output type=image,name=$PRIMARY_REPO,push=true,push-by-digest=true"
@@ -108,8 +110,8 @@ build_digest() {
     docker $(base_args) \
         --metadata-file "$meta" \
         --output "type=image,name=$PRIMARY_REPO,push=true,push-by-digest=true" \
-        "$CONTEXT"
-    python3 - "$meta" <<'PY'
+        "$CONTEXT" || return 1
+    python3 - "$meta" > "$outfile" <<'PY'
 import json
 import sys
 
@@ -138,7 +140,9 @@ fi
 
 if [ "$REUSE" = "1" ]; then
     log "增量模式：按 digest 推本次构建，再与已发布索引合并"
-    digest=$(build_digest)
+    digest_file=$(mktemp)
+    build_digest "$digest_file" || die "构建失败（见上方 buildx 输出）"
+    digest=$(cat "$digest_file")
     [ -n "$digest" ] || die "构建没有产出 digest（--metadata-file 里没有 containerimage.digest）"
     log "本次构建 $PRIMARY_REPO@$digest"
 
