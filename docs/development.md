@@ -90,6 +90,15 @@ TOOL = Tool(
 `ARG BASE_IMAGE` + `FROM ${BASE_IMAGE}` 接底座（写死底座会让四元组失效）。上游新增一个
 deb 系发行版时，已声明 `deb` 的变体自动出现在矩阵里，这里不用改。
 
+发布成功后记得给仓库 topics 补一条工具名（如 `rust`）。topics 是整体覆盖语义，要先读回
+再合并：
+
+```bash
+gh api repos/yingquelou/toolchain-images/topics --jq '{names: .names}' > names.json
+# 在 names 里加 "rust" 后：
+gh api -X PUT repos/yingquelou/toolchain-images/topics --input names.json
+```
+
 ## 目录
 
 | 路径 | 内容 |
